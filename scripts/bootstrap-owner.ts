@@ -1,7 +1,15 @@
 import { config } from "dotenv";
+import { Pool } from "@neondatabase/serverless";
+import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { betterAuth } from "better-auth";
+import { drizzle } from "drizzle-orm/neon-serverless";
 import { emitKeypressEvents } from "node:readline";
 import { createInterface } from "node:readline/promises";
 import { z } from "zod";
+
+import { getAuthEnvironment, getAuthOptions } from "@/lib/auth/config";
+import * as schema from "@/lib/db/schema";
+import { user } from "@/lib/db/schema/auth";
 
 const advisoryLockNamespace = 0x4f525641;
 const advisoryLockId = 1;
@@ -64,18 +72,16 @@ function promptSecret(label: string) {
 }
 
 async function main() {
+  if (!process.stdin.isTTY) {
+    throw new Error("Run this command in an interactive terminal.");
+  }
+
   const connectionString = process.env.DATABASE_URL_UNPOOLED;
 
   if (!connectionString) {
     throw new Error("DATABASE_URL_UNPOOLED is required for owner bootstrap.");
   }
 
-  const [{ Pool }, { db }, { user }, { getBootstrapAuth }] = await Promise.all([
-    import("@neondatabase/serverless"),
-    import("@/lib/db"),
-    import("@/lib/db/schema"),
-    import("@/lib/auth"),
-  ]);
   const prompt = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -104,10 +110,10 @@ async function main() {
     throw new Error("Passwords do not match.");
   }
 
-  const lockPool = new Pool({ connectionString });
+  const pool = new Pool({ connectionString });
 
   try {
-    const lockClient = await lockPool.connect();
+    const lockClient = await pool.connect();
     let lockAcquired = false;
 
     try {
@@ -121,7 +127,8 @@ async function main() {
         throw new Error("Another owner bootstrap is already in progress.");
       }
 
-      const [existingUser] = await db
+      const database = drizzle(pool, { schema });
+      const [existingUser] = await database
         .select({ id: user.id })
         .from(user)
         .limit(1);
@@ -132,7 +139,19 @@ async function main() {
         );
       }
 
-      await getBootstrapAuth().api.signUpEmail({
+      const bootstrapAuth = betterAuth({
+        ...getAuthOptions(getAuthEnvironment(), {
+          disableSignUp: false,
+          autoSignIn: false,
+        }),
+        database: drizzleAdapter(database, {
+          provider: "pg",
+          schema,
+          transaction: false,
+        }),
+      });
+
+      await bootstrapAuth.api.signUpEmail({
         body: { name, email, password },
       });
 
@@ -150,7 +169,7 @@ async function main() {
       }
     }
   } finally {
-    await lockPool.end();
+    await pool.end();
   }
 }
 
