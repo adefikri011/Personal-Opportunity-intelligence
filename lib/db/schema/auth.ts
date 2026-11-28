@@ -1,6 +1,8 @@
 import {
+  bigint,
   boolean,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -8,14 +10,10 @@ import {
 } from "drizzle-orm/pg-core";
 
 const createdAt = (name = "created_at") =>
-  timestamp(name, { mode: "date", withTimezone: true })
-    .notNull()
-    .defaultNow();
+  timestamp(name, { mode: "date", withTimezone: true }).notNull().defaultNow();
 
 const updatedAt = (name = "updated_at") =>
-  timestamp(name, { mode: "date", withTimezone: true })
-    .notNull()
-    .defaultNow();
+  timestamp(name, { mode: "date", withTimezone: true }).notNull().defaultNow();
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -96,3 +94,10 @@ export const verification = pgTable(
   },
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
+
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
