@@ -1,1789 +1,740 @@
-# DESIGN & TECHNICAL ARCHITECTURE
-## ORVANTA — Personal Opportunity Intelligence Platform
+# ORVANTA — Product Requirements Document (PRD)
 
-**Document:** DESIGN.md  
-**Version:** 2.0.0  
-**Status:** Initial Architecture Proposal  
-**Frontend:** Next.js + TypeScript  
-**Database:** Neon PostgreSQL  
-**ORM:** Drizzle ORM  
-**UI System:** Tailwind CSS + shadcn/ui  
-**Deployment:** Vercel  
-**Architecture Approach:** Feature-Based Architecture + Shared Core
-
----
-
-# 1. ARCHITECTURE VISION
-
-## 1.1 Overview
-
-ORVANTA dikembangkan sebagai aplikasi personal workspace untuk menemukan, mengelola, memantau, dan mendokumentasikan berbagai peluang akademik maupun profesional.
-
-Arsitektur aplikasi harus mendukung pengembangan fitur secara bertahap tanpa membuat keseluruhan sistem menjadi sulit dipahami atau dipelihara.
-
-Fokus utama bukan hanya membuat aplikasi dapat berjalan, tetapi membangun fondasi kode yang:
-
-- Terorganisasi dengan baik.
-- Memiliki tanggung jawab yang jelas.
-- Menghindari duplikasi kode.
-- Memiliki reusable components.
-- Memiliki centralized utilities.
-- Memiliki sistem konfigurasi terpusat.
-- Mudah dikembangkan dan diperbaiki.
-- Memungkinkan penambahan modul baru.
-- Tidak terlalu bergantung pada satu implementasi tertentu.
-
-## 1.2 Architecture Philosophy
-
-Arsitektur menggunakan kombinasi beberapa pendekatan.
-
-### Feature-Based Architecture
-
-Setiap fitur memiliki tempat tersendiri.
-
-Contoh:
-- Discovery mengelola pencarian peluang.
-- Opportunities mengelola data peluang.
-- Calendar mengelola jadwal.
-- Notes mengelola catatan pribadi.
-- Sources mengelola sumber informasi.
-
-Logika khusus fitur tidak dicampur ke dalam satu folder global.
-
-### Shared Core Architecture
-
-Fungsi dan komponen yang digunakan lintas fitur disiapkan secara terpusat.
-
-Contoh:
-- Notification system.
-- Dialog system.
-- Formatters.
-- Date utilities.
-- Validation utilities.
-- Error handling.
-- Reusable data table.
-- Application providers.
-- Environment configuration.
-
-Tujuannya adalah agar fitur baru dapat menggunakan kemampuan yang sudah tersedia tanpa membuat implementasi serupa dari awal.
-
-### Server-First Architecture
-
-Next.js App Router digunakan dengan pendekatan server-first.
-
-Server Components digunakan sebagai pendekatan awal untuk halaman dan tampilan yang tidak membutuhkan interaksi client.
-
-Client Components digunakan ketika memang diperlukan, misalnya:
-- Form interaktif.
-- Dialog.
-- Dropdown.
-- Table dengan interaksi.
-- Search dengan state lokal.
-- Drag-and-drop.
-
-Akses database, secret, dan proses sensitif hanya dilakukan di lingkungan server.
-
----
-
-# 2. TECHNOLOGY STACK
-
-Teknologi berikut merupakan fondasi awal. Pemilihannya dapat dievaluasi kembali apabila kebutuhan aplikasi berubah.
-
-## 2.1 Core Framework
-
-| Technology | Responsibility |
+| | |
 |---|---|
-| Next.js | Application framework |
-| React | UI rendering |
-| TypeScript | Type safety |
-| Node.js | JavaScript runtime |
-| Tailwind CSS | Styling |
-| ESLint | Code quality |
-| Prettier | Code formatting |
+| **Dokumen** | PRD.md |
+| **Versi** | 1.0.0 |
+| **Status** | Draft untuk review |
+| **Produk** | ORVANTA — Personal Opportunity Intelligence Platform |
+| **Pemilik produk** | (isi) |
+| **Terakhir diperbarui** | 28 November 2026 |
+| **Dokumen terkait** | `DESIGN.md` (UI/UX), `ARCHITECTURE.md` (arsitektur teknis), `DATABASE.md` (menyusul) |
 
-## 2.2 UI & Interaction
+> **Catatan penyusunan.** PRD ini disusun ulang dari `DESIGN.md` (arah desain) dan dokumen arsitektur teknis yang sebelumnya bernama `PRD.md`. Hal yang **disimpulkan** (bukan tertulis eksplisit di dokumen sumber) ditandai **[ASUMSI]** dan terkumpul di bagian 15 agar bisa dikonfirmasi.
 
-| Library | Responsibility |
+**Daftar isi**
+
+1. Ringkasan Eksekutif
+2. Latar Belakang & Masalah
+3. Tujuan, Non-Tujuan & Metrik
+4. Pengguna & Skenario
+5. Ruang Lingkup & Rilis
+6. Prinsip Produk
+7. Arsitektur Informasi
+8. Kebutuhan Fungsional
+9. Model Domain & Siklus Hidup
+10. Pipeline Pengumpulan Data
+11. Kebutuhan Non-Fungsional
+12. Analitik & Observabilitas
+13. Dependensi & Rencana Rilis
+14. Risiko & Mitigasi
+15. Asumsi & Pertanyaan Terbuka
+16. Glosarium
+17. Lampiran
+
+---
+
+## 1. Ringkasan Eksekutif
+
+**ORVANTA** adalah ruang kerja pribadi untuk **menemukan, mengelola, memantau, dan mendokumentasikan peluang** selama masa perkuliahan: lomba, beasiswa, magang, hackathon, konferensi, program pertukaran, dan sejenisnya.
+
+Produk menggabungkan tiga hal dalam satu tempat:
+
+1. **Discovery** — peluang dikumpulkan dari berbagai sumber, dinormalisasi, dan diverifikasi.
+2. **Tracking** — pengguna menyimpan peluang dan memantau progres dari "tertarik" hingga hasil akhir, dengan deadline yang selalu terlihat.
+3. **Personal development** — catatan, pembelajaran, proyek, dan pencapaian terdokumentasi sehingga setiap peluang menjadi bagian dari rekam jejak.
+
+**Pendekatan:** awalnya untuk **penggunaan pribadi** (satu pengguna), namun struktur data dan otorisasi dirancang **siap multi-user** sejak awal.
+
+**Visi dalam satu kalimat:** *Tidak ada peluang yang terlewat karena informasinya tersebar, dan tidak ada pencapaian yang hilang karena tidak tercatat.*
+
+---
+
+## 2. Latar Belakang & Masalah
+
+### 2.1 Masalah
+
+| # | Masalah | Dampak |
+|---|---|---|
+| M1 | Informasi peluang tersebar (media sosial, grup chat, situs kampus, situs penyelenggara) | Peluang bagus terlewat atau ditemukan terlambat |
+| M2 | Deadline dan progres dicatat di banyak tempat (kalender, chat, catatan acak) | Deadline terlewat, lupa langkah berikutnya |
+| M3 | Informasi tidak terverifikasi, sering usang atau berubah | Salah persiapan, membuang waktu |
+| M4 | Tidak ada riwayat peluang yang pernah diikuti dan hasilnya | Sulit menyusun CV/portofolio, tidak bisa belajar dari pengalaman |
+| M5 | Perbandingan antar peluang dilakukan manual | Keputusan lambat dan tidak konsisten |
+
+### 2.2 Peluang produk
+
+Satu workspace yang tenang dan cepat, dengan data yang **bersumber jelas dan terverifikasi**, mengubah pencarian peluang dari aktivitas reaktif menjadi proses terencana.
+
+---
+
+## 3. Tujuan, Non-Tujuan & Metrik
+
+### 3.1 Tujuan
+
+| ID | Tujuan |
 |---|---|
-| shadcn/ui | Reusable UI components |
-| Radix UI | Accessible UI primitives melalui komponen shadcn |
-| Lucide React | Icon system |
-| Sonner | Global toast notifications |
-| next-themes | Theme management |
-| cmdk | Command menu |
-| TanStack Table | Data table |
-| date-fns | Date manipulation |
-| nuqs | URL query state |
+| G1 | Pengguna selalu tahu **deadline terdekat** dan **langkah berikutnya** dari peluang yang diikuti. |
+| G2 | Menemukan dan menyimpan peluang yang relevan **cepat** (sedikit langkah). |
+| G3 | Data peluang **dapat dipercaya**: sumber dan waktu verifikasi terlihat. |
+| G4 | Memiliki **rekam jejak** terstruktur (status, catatan, hasil, pencapaian). |
+| G5 | Pengalaman **nyaman untuk pemakaian harian jangka panjang**. |
+| G6 | Fondasi teknis dapat berkembang (multi-user, otomatisasi, AI) tanpa menulis ulang. |
 
-## 2.3 Data & Validation
+### 3.2 Non-tujuan (di luar cakupan)
 
-| Library | Responsibility |
+- Bukan portal lowongan/lomba publik atau marketplace.
+- Bukan jejaring sosial; tidak ada fitur sosial pada rilis awal.
+- **Tidak mengirim lamaran atas nama pengguna** (tidak ada auto-apply). Pendaftaran dilakukan di situs penyelenggara.
+- Tidak menyimpan dokumen lamaran sensitif (CV, transkrip) pada rilis awal. **[ASUMSI]**
+- Tidak melakukan scraping yang melanggar ketentuan penggunaan sumber atau `robots.txt`.
+- Bukan aplikasi native (web responsif saja).
+
+### 3.3 Metrik keberhasilan
+
+Karena awalnya untuk penggunaan pribadi, metrik diukur dari data produk sendiri. Target adalah titik awal **[ASUMSI]**.
+
+| ID | Metrik | Definisi | Target |
+|---|---|---|---|
+| S1 | Deadline terlewat | % peluang berstatus Menyiapkan/Tersimpan yang lewat deadline tanpa tindakan | < 5% |
+| S2 | Kecepatan menyimpan | Langkah dari menemukan peluang → tersimpan | ≤ 2 klik |
+| S3 | Kelengkapan sumber | % peluang terpublikasi dengan sumber & tanggal verifikasi | ≥ 95% |
+| S4 | Kesegaran data | % peluang aktif terverifikasi ≤ 14 hari | ≥ 80% |
+| S5 | Keandalan koleksi | Kegagalan sumber terdeteksi dan terlihat | ≤ 24 jam |
+| S6 | Performa | LCP halaman utama; waktu respons pencarian (p95, server) | ≤ 2,5 dtk; ≤ 300 ms |
+| S7 | Aksesibilitas | Pelanggaran kritis axe pada halaman utama | 0 |
+| S8 | Kualitas dedupe | Duplikat lolos ke daftar terpublikasi | < 2% |
+
+---
+
+## 4. Pengguna & Skenario
+
+### 4.1 Persona utama
+
+**Mahasiswa aktif** (S1/D4, sekitar semester 3–7) yang proaktif mengejar peluang di luar perkuliahan.
+
+| Aspek | Deskripsi |
 |---|---|
-| Zod | Schema validation |
-| React Hook Form | Form management |
-| @hookform/resolvers | Zod integration |
-| TanStack Query | Client-side server-state management |
-| Drizzle ORM | Database queries and schema |
-| @neondatabase/serverless | Neon PostgreSQL connection |
+| Kebutuhan | Mengetahui peluang relevan, tidak melewatkan deadline, menyusun portofolio |
+| Pola pakai | Cek harian singkat (≤ 5 menit), sesi mingguan perencanaan (15–30 menit) |
+| Perangkat | Laptop (utama), ponsel (cek cepat & pengingat) |
+| Frustrasi | Info tercecer, tidak tahu informasi masih berlaku atau tidak, lupa status |
 
-TanStack Query digunakan ketika memang diperlukan untuk pengelolaan server state di client. Tidak semua pengambilan data harus melewati TanStack Query.
+**Pengguna awal:** pemilik produk sendiri (single-user). **Pengguna masa depan:** mahasiswa lain **[ASUMSI]**.
 
-## 2.4 Development Tools
+### 4.2 Jobs-to-be-done
 
-| Tool | Responsibility |
+| Ketika… | Saya ingin… | Sehingga… |
+|---|---|---|
+| Membuka aplikasi di pagi hari | Melihat apa yang mendesak hari ini | Saya langsung tahu prioritas |
+| Menemukan peluang menarik | Menyimpannya dengan cepat | Saya bisa fokus mencari yang lain |
+| Mempertimbangkan sebuah peluang | Melihat syarat, manfaat, tanggal, dan sumber asli | Saya yakin informasinya benar |
+| Sedang menyiapkan pendaftaran | Mencatat progres & langkah berikutnya | Tidak ada yang terlewat |
+| Mendapat hasil (lolos/tidak) | Mencatatnya dan pelajarannya | Saya punya riwayat untuk CV |
+| Merencanakan minggu depan | Melihat semua deadline di kalender | Saya bisa atur waktu |
+
+### 4.3 Alur pengguna kunci
+
+**Alur A — Dari menemukan hingga mendaftar**
+Discover → cari/filter → buka detail → periksa kelayakan & sumber → Simpan → ubah status ke *Menyiapkan* → buat catatan persiapan → klik *Daftar* (membuka situs penyelenggara) → ubah status ke *Sudah daftar*.
+
+**Alur B — Pemeriksaan harian**
+Dashboard → lihat *Deadline terdekat* → buka peluang mendesak → perbarui status/langkah berikutnya.
+
+**Alur C — Menambah peluang yang ditemukan sendiri**
+Tambah peluang → tempel URL → *Ambil data* → tinjau hasil terisi otomatis → Simpan.
+
+**Alur D — Meninjau data yang dikumpulkan**
+Monitor Koleksi → lihat run gagal/sebagian → buka antrean tinjauan → setujui/tolak/gabungkan duplikat.
+
+---
+
+## 5. Ruang Lingkup & Rilis
+
+Prioritas: **P0** wajib untuk rilis tersebut · **P1** penting · **P2** bagus bila waktu ada.
+
+### 5.1 Rilis 1 — Core (MVP)
+
+*Selaras dengan Architecture Phase 1–5.*
+
+| Area | Isi |
 |---|---|
-| Prettier | Formatting |
-| prettier-plugin-tailwindcss | Tailwind class sorting |
-| Drizzle Kit | Database migrations |
-| TypeScript | Static type checking |
-| Vitest | Unit testing |
-| Testing Library | Component testing |
-| Playwright | End-to-end testing |
+| Fondasi | Autentikasi satu pengguna, app shell, tema light/dark, error/empty/loading, notifikasi |
+| Discover | Daftar peluang, pencarian, filter, sort, URL state |
+| Detail peluang | Informasi lengkap, sumber & verifikasi |
+| Peluang Saya | Simpan, status, langkah berikutnya, catatan singkat |
+| Tambah manual | Form manual + impor dari URL (metadata dasar) |
+| Dashboard | Deadline terdekat, sedang diproses, baru ditemukan |
+| Command menu | Pencarian global & navigasi (`⌘K`) — P1 |
 
-## 2.5 Future Integrations
+### 5.2 Rilis 2 — Automation & Planning
 
-Beberapa teknologi dapat dipertimbangkan ketika fitur terkait mulai dikembangkan:
+*Architecture Phase 6 + sebagian Phase 7.*
 
-- Tiptap untuk rich text editor.
-- Recharts untuk visualisasi data.
-- dnd-kit untuk drag-and-drop.
-- Redis atau layanan queue untuk background jobs.
-- Python workers untuk data collection.
-- AI provider integrations untuk intelligence assistant.
-
-Tidak semua teknologi masa depan harus diinstal sejak awal.
-
----
-
-# 3. HIGH-LEVEL SYSTEM ARCHITECTURE
-
-## 3.1 Application Architecture
-
-Arsitektur awal:
-
-```text
-USER
-  |
-  v
-NEXT.JS APPLICATION
-  |
-  +----------------------------+
-  |                            |
-  v                            v
-PRESENTATION LAYER        SHARED CORE
-  |                            |
-  |                            +-- UI Components
-  |                            +-- Notifications
-  |                            +-- Dialog System
-  |                            +-- Utilities
-  |                            +-- Formatters
-  |                            +-- Validation
-  |                            +-- Hooks
-  |
-  v
-FEATURE MODULES
-  |
-  +-- Dashboard
-  +-- Discovery
-  +-- Opportunities
-  +-- Calendar
-  +-- Notes
-  +-- Learning
-  +-- Projects
-  +-- Achievements
-  +-- Sources
-  |
-  v
-APPLICATION / DATA ACCESS LAYER
-  |
-  +-- Services
-  +-- Queries
-  +-- Mutations
-  +-- Business Rules
-  |
-  v
-DRIZZLE ORM
-  |
-  v
-NEON POSTGRESQL
-```
-
-## 3.2 External Data Collection Architecture
-
-Data collection sebaiknya memiliki batas sistem tersendiri karena prosesnya berpotensi membutuhkan waktu lama.
-
-```text
-EXTERNAL SOURCES
-      |
-      v
-COLLECTION ENGINE
-      |
-      +-- API Collectors
-      +-- RSS Collectors
-      +-- Web Collectors
-      +-- URL Import
-      |
-      v
-DATA EXTRACTION
-      |
-      v
-DATA NORMALIZATION
-      |
-      v
-DUPLICATE DETECTION
-      |
-      v
-VALIDATION
-      |
-      v
-REVIEW WORKFLOW
-      |
-      v
-NEON POSTGRESQL
-      |
-      v
-NEXT.JS APPLICATION
-```
-
-Next.js bertanggung jawab terhadap aplikasi dan interaksi pengguna.
-
-Python worker dapat digunakan untuk proses collection yang lebih berat dan terjadwal. Proses tersebut tidak perlu dipaksakan berjalan di dalam request halaman Next.js atau Vercel Functions.
-
-Komunikasi antara aplikasi dan worker dapat dikembangkan melalui API internal atau mekanisme queue sesuai kebutuhan.
-
----
-
-# 4. PROJECT FOLDER STRUCTURE
-
-## 4.1 Main Project Structure
-
-Struktur berikut menjadi rancangan utama repository.
-
-```text
-orvanta/
-│
-├── public/
-│   ├── images/
-│   ├── icons/
-│   ├── fonts/
-│   └── assets/
-│
-├── docs/
-│   ├── PRD.md
-│   ├── DESIGN.md
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE.md
-│   ├── DEVELOPMENT.md
-│   └── CHANGELOG.md
-│
-├── drizzle/
-│   └── migrations/
-│
-├── src/
-│   │
-│   ├── app/
-│   │   ├── (workspace)/
-│   │   │   ├── layout.tsx
-│   │   │   ├── page.tsx
-│   │   │   │
-│   │   │   ├── dashboard/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── discover/
-│   │   │   │   ├── page.tsx
-│   │   │   │   └── loading.tsx
-│   │   │   │
-│   │   │   ├── opportunities/
-│   │   │   │   ├── page.tsx
-│   │   │   │   └── [id]/
-│   │   │   │       └── page.tsx
-│   │   │   │
-│   │   │   ├── calendar/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── learning/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── projects/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── achievements/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── notes/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   ├── sources/
-│   │   │   │   └── page.tsx
-│   │   │   │
-│   │   │   └── settings/
-│   │   │       └── page.tsx
-│   │   │
-│   │   ├── (auth)/
-│   │   │   ├── login/
-│   │   │   │   └── page.tsx
-│   │   │   └── register/
-│   │   │       └── page.tsx
-│   │   │
-│   │   ├── api/
-│   │   │   └── v1/
-│   │   │       ├── opportunities/
-│   │   │       ├── sources/
-│   │   │       └── health/
-│   │   │
-│   │   ├── layout.tsx
-│   │   ├── globals.css
-│   │   ├── error.tsx
-│   │   ├── not-found.tsx
-│   │   └── loading.tsx
-│   │
-│   ├── components/
-│   │   ├── ui/
-│   │   ├── shared/
-│   │   ├── layout/
-│   │   └── providers/
-│   │
-│   ├── features/
-│   │   ├── dashboard/
-│   │   ├── discovery/
-│   │   ├── opportunities/
-│   │   ├── calendar/
-│   │   ├── learning/
-│   │   ├── projects/
-│   │   ├── achievements/
-│   │   ├── notes/
-│   │   └── sources/
-│   │
-│   ├── lib/
-│   │   ├── utils/
-│   │   ├── formatters/
-│   │   ├── notifications/
-│   │   ├── dialogs/
-│   │   ├── errors/
-│   │   ├── validations/
-│   │   ├── constants/
-│   │   ├── permissions/
-│   │   └── env/
-│   │
-│   ├── db/
-│   │   ├── index.ts
-│   │   ├── schema/
-│   │   ├── queries/
-│   │   ├── transactions/
-│   │   └── seed/
-│   │
-│   ├── hooks/
-│   ├── types/
-│   ├── config/
-│   └── middleware.ts
-│
-├── .env.example
-├── .env.local
-├── .gitignore
-├── components.json
-├── drizzle.config.ts
-├── eslint.config.mjs
-├── next.config.ts
-├── package.json
-├── postcss.config.mjs
-├── tsconfig.json
-└── README.md
-```
-
-Struktur ini adalah target organisasi project, bukan kewajiban untuk membuat seluruh folder kosong sekaligus.
-
-Folder atau modul yang belum memiliki kebutuhan implementasi dapat ditambahkan ketika mulai digunakan.
-
-## 4.2 Responsibility of Each Main Directory
-
-| Directory | Responsibility |
+| Area | Isi |
 |---|---|
-| `app/` | Routing, layouts, pages, API routes |
-| `components/` | UI components yang dapat digunakan lintas fitur |
-| `features/` | Implementasi fitur berdasarkan domain |
-| `lib/` | Shared logic dan utilities |
-| `db/` | Database connection dan data access |
-| `hooks/` | Global reusable React hooks |
-| `types/` | Shared TypeScript types |
-| `config/` | Konfigurasi aplikasi |
-| `public/` | Static assets |
-| `docs/` | Dokumentasi project |
-| `drizzle/` | Migration files |
+| Sumber & koleksi | Registry sumber, kolektor API/RSS/Web, normalisasi, deteksi duplikat, antrean tinjauan |
+| Monitor Koleksi | Riwayat run, status, log ringkas |
+| Kalender | Agenda & bulan, deadline & acara |
+| Pengingat | Pengingat in-app (email P1 **[ASUMSI]**) |
 
----
+### 5.3 Rilis 3 — Personal Development
 
-# 5. SHARED CORE & CENTRALIZED UTILITIES
-
-Bagian ini merupakan salah satu fondasi paling penting dalam ORVANTA.
-
-Tujuannya adalah menyediakan kebutuhan umum melalui satu implementasi yang dapat digunakan oleh berbagai fitur.
-
-## 5.1 Core Utilities
-
-Lokasi:
-
-```text
-src/lib/utils/
-│
-├── cn.ts
-├── string.ts
-├── number.ts
-├── object.ts
-├── array.ts
-├── url.ts
-├── file.ts
-├── async.ts
-└── index.ts
-```
-
-Tanggung jawab:
-
-| File | Responsibility |
+| Area | Isi |
 |---|---|
-| `cn.ts` | Menggabungkan dan mengelola Tailwind classes |
-| `string.ts` | String manipulation |
-| `number.ts` | Number utilities |
-| `object.ts` | Object utilities |
-| `array.ts` | Array utilities |
-| `url.ts` | URL parsing dan normalization |
-| `file.ts` | File metadata utilities |
-| `async.ts` | Async helper utilities |
-| `index.ts` | Public exports yang memang diperlukan |
+| Catatan | Editor rich text, relasi ke peluang |
+| Belajar | Roadmap/target belajar |
+| Proyek | Portofolio proyek |
+| Pencapaian | Jurnal pencapaian, terhubung ke hasil peluang |
 
-Contoh `cn.ts`:
+### 5.4 Rilis 4 — Intelligence
 
-```typescript
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-```
-
-Penggunaan:
-
-```tsx
-import { cn } from "@/lib/utils/cn";
-
-<div className={cn("p-4", isActive && "bg-muted")} />
-```
-
-Utilitas tambahan hanya dibuat jika memiliki kebutuhan yang jelas. Jangan membuat file helper hanya untuk membungkus satu operasi sederhana yang sudah disediakan JavaScript.
-
-## 5.2 Formatters
-
-Lokasi:
-
-```text
-src/lib/formatters/
-│
-├── date.ts
-├── number.ts
-├── currency.ts
-├── text.ts
-├── relative-time.ts
-└── index.ts
-```
-
-Fungsi yang dapat disediakan:
-
-**Date**
-- formatDate
-- formatDateTime
-- formatShortDate
-- formatLongDate
-- formatDateRange
-
-**Number**
-- formatNumber
-- formatCompactNumber
-
-**Currency**
-- formatCurrency
-- formatPriceRange
-
-**Text**
-- truncateText
-- capitalize
-- toTitleCase
-
-**Relative Time**
-- formatRelativeTime
-
-Contoh:
-
-```typescript
-import { format } from "date-fns";
-import { id } from "date-fns/locale";
-
-export function formatDate(
-  date: Date | string,
-  pattern = "dd MMM yyyy"
-) {
-  return format(new Date(date), pattern, {
-    locale: id,
-  });
-}
-```
-
-Penggunaan di fitur:
-
-```typescript
-import { formatDate } from "@/lib/formatters/date";
-
-const deadline = formatDate(opportunity.deadline);
-```
-
-Jika aplikasi nantinya mendukung berbagai timezone, format tanggal perlu mempertimbangkan timezone pengguna dan timezone sumber informasi.
-
-## 5.3 Global Notification System
-
-Lokasi:
-
-```text
-src/lib/notifications/
-│
-├── toast.ts
-├── notification.types.ts
-└── index.ts
-```
-
-Tujuan:
-
-- Menghindari pemanggilan Sonner secara langsung di banyak fitur.
-- Menyatukan format pesan.
-- Mempermudah perubahan notification provider.
-- Menjaga konsistensi feedback.
-
-Contoh `toast.ts`:
-
-```typescript
-import { toast } from "sonner";
-
-export const notify = {
-  success: (message: string) => toast.success(message),
-
-  error: (message: string) => toast.error(message),
-
-  warning: (message: string) => toast.warning(message),
-
-  info: (message: string) => toast.info(message),
-
-  loading: (message: string) => toast.loading(message),
-
-  dismiss: (id?: string | number) => toast.dismiss(id),
-
-  promise: toast.promise,
-};
-```
-
-Penggunaan:
-
-```typescript
-import { notify } from "@/lib/notifications";
-
-notify.success("Opportunity berhasil disimpan.");
-```
-
-Tidak perlu membuat notification component baru pada setiap fitur.
-
-### Global Toaster
-
-Toaster cukup dipasang satu kali di root application layout.
-
-```tsx
-import { Toaster } from "@/components/ui/sonner";
-
-export function AppProviders({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      {children}
-      <Toaster position="bottom-right" />
-    </>
-  );
-}
-```
-
-Toaster dapat dikonfigurasi dari satu tempat.
-
-## 5.4 Global Dialog System
-
-Lokasi:
-
-```text
-src/lib/dialogs/
-│
-├── dialog.types.ts
-├── dialog-context.tsx
-├── dialog-provider.tsx
-├── use-dialog.ts
-└── index.ts
-```
-
-Tujuan:
-
-Menyediakan sistem dialog yang dapat dipanggil dari berbagai fitur.
-
-Contoh kebutuhan:
-- Confirmation dialog.
-- Delete confirmation.
-- Unsaved changes.
-- General information.
-- Action confirmation.
-
-Contoh API yang diinginkan:
-
-```typescript
-const { confirm } = useDialog();
-
-const accepted = await confirm({
-  title: "Delete opportunity?",
-  description: "This action cannot be undone.",
-  confirmText: "Delete",
-  cancelText: "Cancel",
-  variant: "destructive",
-});
-
-if (accepted) {
-  // Continue action
-}
-```
-
-Dialog global dipasang melalui provider satu kali.
-
-Namun, dialog yang mempunyai form kompleks dan state khusus tetap boleh menjadi komponen milik fitur terkait.
-
-Dengan demikian, kita tidak memaksakan semua jenis dialog menjadi satu komponen yang terlalu besar.
-
-## 5.5 Global Error Handling
-
-Lokasi:
-
-```text
-src/lib/errors/
-│
-├── app-error.ts
-├── error-codes.ts
-├── error-messages.ts
-├── normalize-error.ts
-└── index.ts
-```
-
-Tujuan:
-
-- Menyatukan representasi error.
-- Menyediakan pesan error yang konsisten.
-- Memisahkan error teknis dan pesan untuk pengguna.
-- Mempermudah logging.
-- Menghindari format error berbeda di setiap fitur.
-
-Kategori error dapat mencakup:
-- Validation error.
-- Authentication error.
-- Authorization error.
-- Not found.
-- Conflict.
-- Database error.
-- External service error.
-- Unexpected error.
-
-Error internal tidak boleh menampilkan informasi sensitif seperti connection string, query database, atau stack trace kepada pengguna.
-
-## 5.6 Centralized Validation
-
-Lokasi:
-
-```text
-src/lib/validations/
-│
-├── common.schema.ts
-├── id.schema.ts
-├── pagination.schema.ts
-├── search.schema.ts
-└── index.ts
-```
-
-Schema umum:
-
-- Pagination.
-- Search parameters.
-- Identifier.
-- URL.
-- Date range.
-- Common form fields.
-
-Schema khusus fitur tetap ditempatkan di dalam folder fitur.
-
-Contohnya:
-
-```text
-src/features/opportunities/schemas/
-├── opportunity.schema.ts
-├── create-opportunity.schema.ts
-└── update-opportunity.schema.ts
-```
-
-Tujuannya agar validasi umum dapat digunakan bersama, sementara validasi domain tetap berada dekat dengan pemilik fiturnya.
-
-## 5.7 Centralized Constants
-
-Lokasi:
-
-```text
-src/lib/constants/
-│
-├── app.ts
-├── routes.ts
-├── pagination.ts
-├── date.ts
-└── index.ts
-```
-
-Contoh:
-
-```typescript
-export const APP_CONFIG = {
-  name: "ORVANTA",
-  defaultLocale: "id-ID",
-  defaultTimezone: "Asia/Jakarta",
-} as const;
-```
-
-Konfigurasi yang dapat berubah berdasarkan environment tidak boleh ditulis sebagai konstanta statis jika seharusnya berasal dari environment variables atau database.
-
-## 5.8 Shared Hooks
-
-Lokasi:
-
-```text
-src/hooks/
-│
-├── use-debounce.ts
-├── use-media-query.ts
-├── use-mounted.ts
-├── use-local-storage.ts
-└── index.ts
-```
-
-Hooks global digunakan ketika fungsinya memang dapat dipakai oleh banyak fitur.
-
-Hooks yang hanya berhubungan dengan Opportunity sebaiknya tetap berada di:
-
-```text
-src/features/opportunities/hooks/
-```
-
----
-
-# 6. GLOBAL COMPONENT ARCHITECTURE
-
-## 6.1 Component Structure
-
-```text
-src/components/
-│
-├── ui/
-│   ├── button.tsx
-│   ├── input.tsx
-│   ├── dialog.tsx
-│   ├── dropdown-menu.tsx
-│   ├── table.tsx
-│   └── ...
-│
-├── shared/
-│   ├── data-table/
-│   ├── search/
-│   ├── filters/
-│   ├── empty-state/
-│   ├── error-state/
-│   ├── loading-state/
-│   ├── confirmation-dialog/
-│   ├── page-header/
-│   └── form/
-│
-├── layout/
-│   ├── app-sidebar/
-│   ├── app-header/
-│   ├── app-shell/
-│   ├── navigation/
-│   └── breadcrumbs/
-│
-└── providers/
-    ├── app-providers.tsx
-    ├── theme-provider.tsx
-    ├── query-provider.tsx
-    └── dialog-provider.tsx
-```
-
-## 6.2 UI Components
-
-Folder `ui/` berisi komponen dasar dari shadcn/ui.
-
-Contoh:
-- Button.
-- Input.
-- Select.
-- Dialog.
-- Dropdown.
-- Tooltip.
-- Table.
-- Popover.
-- Tabs.
-- Sheet.
-
-Komponen di folder ini berfungsi sebagai building blocks.
-
-Modifikasi visual boleh dilakukan agar sesuai dengan identitas ORVANTA.
-
-## 6.3 Shared Components
-
-Folder `shared/` berisi komponen yang memiliki fungsi lebih spesifik dan dapat digunakan oleh banyak fitur.
-
-Contoh:
-
-**Data Table**
-
-Satu implementasi tabel yang mendukung:
-- Sorting.
-- Pagination.
-- Filtering.
-- Column visibility.
-- Row selection.
-- Loading state.
-- Empty state.
-
-**Page Header**
-
-Digunakan untuk menyatukan pola judul dan deskripsi halaman.
-
-**Empty State**
-
-Digunakan ketika suatu halaman belum memiliki data.
-
-**Confirmation Dialog**
-
-Digunakan untuk tindakan yang memerlukan konfirmasi.
-
-Komponen shared tidak boleh berisi business logic khusus suatu fitur.
-
----
-
-# 7. PROVIDER ARCHITECTURE
-
-Provider disiapkan di satu tempat agar konfigurasi aplikasi tidak tersebar.
-
-Lokasi:
-
-```text
-src/components/providers/
-```
-
-## 7.1 App Providers
-
-Provider utama dapat menggabungkan:
-
-- Theme Provider.
-- Query Provider.
-- Dialog Provider.
-- Global Toaster.
-
-Contoh:
-
-```tsx
-"use client";
-
-import { ThemeProvider } from "./theme-provider";
-import { QueryProvider } from "./query-provider";
-import { DialogProvider } from "@/lib/dialogs/dialog-provider";
-import { Toaster } from "@/components/ui/sonner";
-
-export function AppProviders({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <ThemeProvider>
-      <QueryProvider>
-        <DialogProvider>
-          {children}
-          <Toaster position="bottom-right" />
-        </DialogProvider>
-      </QueryProvider>
-    </ThemeProvider>
-  );
-}
-```
-
-Provider yang tidak diperlukan tidak harus dipasang hanya karena tersedia.
-
-## 7.2 Root Layout
-
-Root layout menjadi tempat pemasangan global application provider.
-
-```tsx
-import { AppProviders } from "@/components/providers/app-providers";
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="id" suppressHydrationWarning>
-      <body>
-        <AppProviders>
-          {children}
-        </AppProviders>
-      </body>
-    </html>
-  );
-}
-```
-
----
-
-# 8. FEATURE MODULE ARCHITECTURE
-
-Setiap fitur memiliki struktur internal yang konsisten, tetapi tidak wajib memiliki seluruh folder jika belum diperlukan.
-
-## 8.1 Standard Feature Structure
-
-Contoh:
-
-```text
-src/features/opportunities/
-│
-├── components/
-│   ├── opportunity-list.tsx
-│   ├── opportunity-card.tsx
-│   ├── opportunity-detail.tsx
-│   └── opportunity-form.tsx
-│
-├── hooks/
-│   ├── use-opportunities.ts
-│   └── use-opportunity-filters.ts
-│
-├── schemas/
-│   ├── opportunity.schema.ts
-│   └── opportunity-form.schema.ts
-│
-├── services/
-│   └── opportunity.service.ts
-│
-├── types/
-│   └── opportunity.types.ts
-│
-├── utils/
-│   └── opportunity.utils.ts
-│
-└── index.ts
-```
-
-Tidak semua fitur membutuhkan services, hooks, atau utils sendiri.
-
-Folder hanya ditambahkan sesuai kebutuhan nyata.
-
-## 8.2 Feature Responsibilities
-
-| Feature | Responsibility |
+| Area | Isi |
 |---|---|
-| Dashboard | Overview dan ringkasan aktivitas |
-| Discovery | Eksplorasi peluang |
-| Opportunities | Pengelolaan opportunity |
-| Calendar | Jadwal dan deadline |
-| Learning | Learning roadmap |
-| Projects | Project portfolio |
-| Achievements | Achievement journal |
-| Notes | Catatan pribadi |
-| Sources | Pengelolaan sumber informasi |
+| AI assistant | Ringkas peluang, rekomendasi relevansi, bantuan ekstraksi |
+| Rekomendasi | Peluang yang cocok dengan profil (jurusan, minat, semester) |
+| Multi-user | Pendaftaran terbuka, isolasi data penuh **[ASUMSI]** |
 
-## 8.3 Feature Independence
-
-Setiap fitur sebaiknya memiliki tanggung jawab yang jelas.
-
-Sebagai contoh, Discovery dapat mengambil data opportunity dari data access layer tanpa harus mengimplementasikan ulang query database.
-
-Pemisahan ini memudahkan pengembangan, pengujian, dan perubahan fitur.
+> Urutan dapat berubah berdasarkan pembelajaran dari pemakaian nyata.
 
 ---
 
-# 9. DATA TABLE ARCHITECTURE
+## 6. Prinsip Produk
 
-TanStack Table akan digunakan untuk kebutuhan tabel yang memerlukan interaksi.
+1. **Deadline adalah informasi utama.** Selalu terlihat dan mudah dibaca.
+2. **Percayai, tapi buktikan.** Setiap data penting menampilkan sumber dan waktu verifikasi.
+3. **Sedikit klik, sedikit kebisingan.** Hanya informasi dan kontrol yang dibutuhkan.
+4. **Milik pengguna.** Data personal hanya bisa diakses pemiliknya.
+5. **Kontrol manusia atas data otomatis.** Data hasil kolektor bisa ditinjau sebelum terpublikasi.
+6. **Bertumbuh bertahap.** Fitur baru tidak boleh membuat fitur lama sulit dipahami.
 
-Lokasi:
-
-```text
-src/components/shared/data-table/
-│
-├── data-table.tsx
-├── data-table-toolbar.tsx
-├── data-table-pagination.tsx
-├── data-table-column-header.tsx
-├── data-table-view-options.tsx
-├── data-table-faceted-filter.tsx
-└── index.ts
-```
-
-## 9.1 Core Capabilities
-
-Komponen tabel dapat mendukung:
-- Sorting.
-- Pagination.
-- Filtering.
-- Column visibility.
-- Row selection.
-- Column ordering jika dibutuhkan.
-- Empty state.
-- Loading state.
-
-## 9.2 Feature-Specific Columns
-
-Kolom tabel tidak diletakkan di dalam shared component.
-
-Contohnya:
-
-```text
-src/features/opportunities/components/
-├── opportunity-columns.tsx
-└── opportunity-table.tsx
-```
-
-Shared data table mengelola mekanisme tabel.
-
-Feature columns menentukan informasi apa yang ditampilkan.
-
-Dengan demikian, satu komponen tabel dapat digunakan oleh:
-- Opportunities.
-- Sources.
-- Collection History.
-- Projects.
-- Achievements.
+Prinsip visual & interaksi rinci: lihat `DESIGN.md`.
 
 ---
 
-# 10. DATABASE ARCHITECTURE
-
-## 10.1 Database Platform
-
-Database utama menggunakan Neon PostgreSQL.
-
-Neon berfungsi sebagai penyedia PostgreSQL, sedangkan Drizzle ORM digunakan untuk schema, query, dan migration.
-
-## 10.2 Database Folder
-
-```text
-src/db/
-│
-├── index.ts
-│
-├── schema/
-│   ├── index.ts
-│   ├── users.ts
-│   ├── profiles.ts
-│   ├── categories.ts
-│   ├── opportunities.ts
-│   ├── opportunity-sources.ts
-│   ├── source-registry.ts
-│   ├── collection-runs.ts
-│   ├── source-snapshots.ts
-│   ├── user-opportunities.ts
-│   ├── notes.ts
-│   ├── tasks.ts
-│   ├── reminders.ts
-│   ├── notifications.ts
-│   ├── skills.ts
-│   ├── projects.ts
-│   └── achievements.ts
-│
-├── queries/
-│   ├── opportunities/
-│   ├── sources/
-│   └── users/
-│
-├── transactions/
-│
-└── seed/
-```
-
-Entitas di atas mengikuti conceptual data model pada PRD dan akan disesuaikan ketika database design dibuat.
-
-## 10.3 Database Connection
-
-`src/db/index.ts`
-
-```typescript
-import "server-only";
-
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
-import * as schema from "./schema";
-
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not configured.");
-}
-
-const sql = neon(connectionString);
-
-export const db = drizzle(sql, {
-  schema,
-});
-```
-
-Database connection hanya boleh digunakan dari server-side code.
-
-## 10.4 Database Schema
-
-Setiap domain tabel dipisahkan berdasarkan tanggung jawab.
-
-Contoh:
-
-```text
-schema/
-├── opportunities.ts
-├── categories.ts
-├── sources.ts
-└── users.ts
-```
-
-Schema dapat saling menggunakan relasi dan tipe yang diperlukan tanpa menggabungkan seluruh definisi ke dalam satu file besar.
-
-## 10.5 Migration
-
-Migration dikelola melalui Drizzle Kit.
-
-Perintah yang disediakan:
-
-```bash
-npm run db:generate
-npm run db:migrate
-npm run db:studio
-```
-
-`db:push` dapat digunakan untuk eksperimen atau pengembangan lokal, dengan pertimbangan terhadap perubahan schema dan data.
-
-Untuk perubahan database yang perlu dilacak dan diterapkan secara konsisten, migration files menjadi sumber riwayat perubahan.
-
----
-
-# 11. DATA ACCESS & BUSINESS LOGIC
-
-Bagian ini memisahkan query database dari UI.
-
-## 11.1 Responsibility
-
-```text
-FEATURE
-   |
-   v
-APPLICATION LOGIC
-   |
-   v
-DATA ACCESS
-   |
-   v
-DATABASE
-```
-
-Contoh:
-
-```text
-src/features/opportunities/
-└── services/
-    └── opportunity.service.ts
-
-src/db/
-└── queries/
-    └── opportunities/
-        ├── get-opportunities.ts
-        ├── get-opportunity-by-id.ts
-        └── create-opportunity.ts
-```
-
-Pembagian tanggung jawab:
-
-- Components: tampilan dan interaksi.
-- Hooks: client-side interaction logic.
-- Services: use case dan business logic.
-- Database queries: komunikasi dengan database.
-- Schemas: validasi input.
-- Types: struktur data.
-
-## 11.2 Data Flow Example
-
-Ketika pengguna menambahkan opportunity:
-
-```text
-USER SUBMITS FORM
-       |
-       v
-FORM VALIDATION
-       |
-       v
-SERVER ACTION / API
-       |
-       v
-BUSINESS LOGIC
-       |
-       v
-DATABASE QUERY
-       |
-       v
-NEON DATABASE
-       |
-       v
-RESPONSE
-       |
-       v
-GLOBAL NOTIFICATION
-```
-
-Tidak semua fitur harus menggunakan Server Actions. API Route Handlers dapat digunakan ketika dibutuhkan integrasi eksternal atau API yang dapat diakses secara terpisah.
-
-Pemilihan mekanisme komunikasi dilakukan berdasarkan kebutuhan fitur.
-
----
-
-# 12. ENVIRONMENT CONFIGURATION
-
-Environment variables harus dikelola secara terpusat.
-
-## 12.1 Files
-
-```text
-.env.local
-.env.example
-
-src/lib/env/
-├── client.ts
-├── server.ts
-└── index.ts
-```
-
-## 12.2 Example Environment Variables
-
-```env
-# Application
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-
-# Neon Database
-DATABASE_URL=
-DATABASE_URL_UNPOOLED=
-
-# Authentication
-AUTH_SECRET=
-```
-
-Variabel tambahan dapat dimasukkan ketika integrasi terkait mulai digunakan.
-
-## 12.3 Validation
-
-Zod dapat digunakan untuk memvalidasi environment variables.
-
-Contoh:
-
-```typescript
-import "server-only";
-
-import { z } from "zod";
-
-const serverEnvSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  AUTH_SECRET: z.string().min(1),
-});
-
-export const serverEnv = serverEnvSchema.parse({
-  DATABASE_URL: process.env.DATABASE_URL,
-  AUTH_SECRET: process.env.AUTH_SECRET,
-});
-```
-
-Environment variables sensitif tidak boleh menggunakan prefix `NEXT_PUBLIC_`.
-
-File `.env.local` tidak boleh di-commit ke repository.
-
----
-
-# 13. TYPESCRIPT & TYPE ORGANIZATION
-
-## 13.1 Shared Types
-
-Lokasi:
-
-```text
-src/types/
-├── common.ts
-├── api.ts
-├── pagination.ts
-└── index.ts
-```
-
-Types global hanya berisi tipe yang memang digunakan lintas domain.
-
-## 13.2 Feature Types
-
-Tipe yang hanya digunakan oleh fitur tertentu tetap berada di fitur tersebut.
-
-Contoh:
-
-```text
-src/features/opportunities/types/
-├── opportunity.types.ts
-└── opportunity-filters.types.ts
-```
-
-## 13.3 Type Safety
-
-Prinsip yang digunakan:
-
-- Hindari penggunaan `any`.
-- Gunakan Zod untuk validasi runtime.
-- Gunakan inferred types dari schema jika sesuai.
-- Hindari mendefinisikan tipe yang sama berulang kali.
-- Pisahkan input types, database types, dan response types jika bentuknya memang berbeda.
-
-Tidak semua tipe harus digabungkan menjadi satu tipe universal.
-
----
-
-# 14. SEARCH, FILTER & URL STATE
-
-Search dan filter merupakan bagian penting dari Discovery.
-
-Library yang dapat digunakan:
-- nuqs.
-- TanStack Table.
-- Zod.
-
-Contoh query parameters:
-
-```text
-/discover?q=hackathon&category=competition&sort=deadline
-```
-
-Tujuannya:
-- Filter dapat dibagikan melalui URL.
-- Halaman dapat dibuka kembali dengan kondisi yang sama.
-- Navigasi browser tetap bekerja secara natural.
-- State pencarian tidak hanya tersimpan di memori komponen.
-
-Parsing query parameters perlu divalidasi agar input tidak menghasilkan kondisi yang tidak valid.
-
----
-
-# 15. AUTHENTICATION & MULTI-USER READINESS
-
-Aplikasi awal berfokus pada penggunaan pribadi.
-
-Namun, struktur data dan akses database perlu mempertimbangkan kemungkinan penggunaan multi-user.
-
-Prinsip yang dipertimbangkan:
-
-- Setiap data personal memiliki kepemilikan yang jelas.
-- Query data personal harus mempertimbangkan user context.
-- Otorisasi dilakukan di server.
-- Data pengguna tidak boleh hanya dilindungi oleh UI.
-- Authentication provider dapat dievaluasi secara terpisah.
-
-Neon adalah layanan database, bukan sistem autentikasi lengkap.
-
-Karena itu, pilihan authentication akan ditentukan secara terpisah berdasarkan kebutuhan aplikasi. Tidak perlu mengasumsikan Supabase Auth tetap digunakan setelah keputusan database berpindah ke Neon.
-
----
-
-# 16. DESIGN SYSTEM & UI FOUNDATION
-
-Arah desain mengikuti prinsip yang sudah ditentukan dalam dokumen desain produk:
-
-- Minimal.
-- Clean.
-- Content-focused.
-- Neutral.
-- Modern.
-- Consistent.
-
-Referensi pendekatan visual:
-- Obsidian.
-- Notion.
-
-## 16.1 UI Principles
-
-- Tidak menggunakan terlalu banyak card.
-- Mengutamakan list dan table ketika lebih efisien.
-- Tidak menggunakan gradient sebagai dekorasi utama.
-- Menghindari shadow berlebihan.
-- Mengutamakan tipografi dan spacing.
-- Memiliki hierarchy informasi yang jelas.
-- Menjaga konsistensi antarhalaman.
-
-## 16.2 Theme System
-
-Tema aplikasi dapat menggunakan:
-- Light.
-- Dark.
-
-Pengaturan tema dikelola secara terpusat melalui theme provider.
-
-## 16.3 Design Tokens
-
-Token visual dikelola melalui CSS variables dan konfigurasi styling.
-
-Contoh kategori token:
-- Background.
-- Foreground.
-- Surface.
-- Border.
-- Muted.
-- Accent.
-- Destructive.
-- Radius.
-- Typography.
-- Spacing.
-
-Nilai final dapat dievaluasi ketika implementasi UI dimulai.
-
----
-
-# 17. ERROR, LOADING & EMPTY STATE
-
-Semua fitur perlu memiliki penanganan kondisi yang konsisten.
-
-## 17.1 Loading
-
-Contoh:
-- Page loading.
-- Table skeleton.
-- Form submission loading.
-- Background collection progress.
-
-## 17.2 Empty State
-
-Contoh:
-- Belum ada opportunity.
-- Belum ada catatan.
-- Belum ada sumber.
-- Tidak ada hasil pencarian.
-
-## 17.3 Error State
-
-Contoh:
-- Data gagal dimuat.
-- Validasi gagal.
-- Koneksi database bermasalah.
-- Sumber eksternal tidak dapat diakses.
-
-## 17.4 Success Feedback
-
-Gunakan global notification system untuk memberikan feedback setelah operasi yang berhasil.
-
-Komponen empty, loading, dan error yang bersifat umum ditempatkan di `components/shared/`.
-
----
-
-# 18. SECURITY & DATA PROTECTION
-
-Beberapa perhatian arsitektur:
-
-- Database access hanya dari server.
-- Environment variables sensitif tidak diekspos ke browser.
-- Input harus divalidasi.
-- URL Import harus dilindungi dari SSRF.
-- Akses data personal harus memiliki otorisasi.
-- External data harus diperlakukan sebagai untrusted input.
-- Error internal tidak boleh ditampilkan secara mentah kepada pengguna.
-- Rate limiting dipertimbangkan untuk endpoint yang relevan.
-- Proses scraping harus menghormati robots.txt, ketentuan penggunaan, dan batas akses sumber.
-
-Keamanan harus menjadi bagian dari implementasi setiap fitur, bukan hanya pekerjaan tambahan di akhir.
-
----
-
-# 19. TESTING ARCHITECTURE
-
-Testing disiapkan untuk menjaga kualitas saat jumlah fitur meningkat.
-
-## 19.1 Unit Testing
-
-Menggunakan Vitest untuk:
-- Utility functions.
-- Formatters.
-- Validation schemas.
-- Business logic.
-- Data transformation.
-
-## 19.2 Component Testing
-
-Menggunakan Testing Library untuk:
-- Form components.
-- Dialog.
-- Filters.
-- Shared components.
-- Interactive UI.
-
-## 19.3 Integration Testing
-
-Untuk:
-- Database queries.
-- Services.
-- API handlers.
-- Validation flow.
-- Authentication and authorization.
-
-## 19.4 End-to-End Testing
-
-Menggunakan Playwright untuk alur penting:
-
-- Membuka aplikasi.
-- Mencari opportunity.
-- Melihat detail.
-- Menyimpan opportunity.
-- Mengubah status.
-- Menambahkan catatan.
-
-Testing dapat ditambahkan secara bertahap sesuai perkembangan fitur.
-
----
-
-# 20. CODE QUALITY & DEVELOPMENT STANDARDS
-
-## 20.1 Naming Convention
-
-Contoh:
-
-| Element | Convention |
+## 7. Arsitektur Informasi
+
+### 7.1 Navigasi
+
+| Grup | Halaman | Rilis |
+|---|---|---|
+| Workspace | Dashboard | 1 |
+| | Discover | 1 |
+| | Peluang Saya | 1 |
+| | Kalender | 2 |
+| Pengembangan Diri | Belajar | 3 |
+| | Proyek | 3 |
+| | Pencapaian | 3 |
+| | Catatan | 3 |
+| Sistem | Sumber | 2 |
+| | Monitor Koleksi | 2 |
+| | Pengaturan | 1 |
+
+Halaman yang belum dirilis **tidak ditampilkan** di navigasi.
+
+### 7.2 Peta rute
+
+| Rute | Halaman |
 |---|---|
-| Components | PascalCase |
-| Hooks | use-kebab-case |
-| Utilities | kebab-case |
-| Types | PascalCase |
-| Constants | UPPER_SNAKE_CASE |
-| Folders | kebab-case |
-| Database tables | Konsisten dengan konvensi schema |
-
-## 20.2 Import Organization
-
-Gunakan alias:
-
-```typescript
-import { Button } from "@/components/ui/button";
-import { notify } from "@/lib/notifications";
-import { db } from "@/db";
-```
-
-Hindari relative imports yang terlalu panjang.
-
-## 20.3 Component Responsibility
-
-Komponen sebaiknya memiliki satu tanggung jawab yang jelas.
-
-Hindari:
-- Satu komponen yang mengelola seluruh halaman dan database.
-- Business logic panjang di dalam JSX.
-- Duplikasi komponen yang sebenarnya sama.
-- Membuat global component untuk kasus yang hanya digunakan sekali tanpa kebutuhan reuse.
-
-## 20.4 Code Reuse
-
-Sebelum membuat utility atau komponen baru:
-
-1. Periksa apakah implementasi serupa sudah tersedia.
-2. Periksa apakah fungsi yang ada dapat dikembangkan.
-3. Tentukan apakah kebutuhan tersebut bersifat global atau spesifik fitur.
-4. Buat implementasi baru hanya jika memang ada alasan yang jelas.
+| `/dashboard` | Dashboard |
+| `/discover` | Discover (query: `q`, `jenis`, `lokasi`, `urut`) |
+| `/opportunities` · `/opportunities/[id]` | Peluang Saya · Detail |
+| `/calendar` | Kalender |
+| `/learning` `/projects` `/achievements` `/notes` | Pengembangan diri |
+| `/sources` | Sumber & Monitor Koleksi |
+| `/settings` | Pengaturan |
+| `/login` `/register` | Autentikasi |
 
 ---
 
-# 21. PACKAGE MANAGEMENT
+## 8. Kebutuhan Fungsional
 
-Library dikelompokkan berdasarkan fungsinya.
+Format: **ID · Kebutuhan · Prioritas**. Kriteria penerimaan (AC) ditulis untuk kebutuhan kunci.
 
-Contoh instalasi inti:
+### 8.1 Autentikasi & Akun (AUTH)
 
-```bash
-npm install zod @hookform/resolvers react-hook-form
-npm install @tanstack/react-table @tanstack/react-query
-npm install lucide-react sonner next-themes
-npm install date-fns nuqs cmdk
-npm install drizzle-orm @neondatabase/serverless
-npm install server-only
-npm install clsx tailwind-merge
-```
+| ID | Kebutuhan | P |
+|---|---|---|
+| AUTH-01 | Pengguna dapat masuk dan keluar. | P0 |
+| AUTH-02 | Seluruh halaman workspace hanya dapat diakses setelah masuk. | P0 |
+| AUTH-03 | Otorisasi dilakukan di server; setiap query data personal menyertakan identitas pemilik. | P0 |
+| AUTH-04 | Pendaftaran akun baru (aktif saat multi-user). | P2 |
+| AUTH-05 | Pemulihan kata sandi. | P1 |
 
-Development dependencies:
+**AC AUTH-03:** Mengakses ID milik pengguna lain mengembalikan *not found* (bukan data), diverifikasi tes integrasi.
 
-```bash
-npm install -D drizzle-kit dotenv
-npm install -D prettier prettier-plugin-tailwindcss
-npm install -D vitest @testing-library/react
-npm install -D @testing-library/jest-dom
-```
+### 8.2 Dashboard (DASH)
 
-Playwright dapat ditambahkan ketika end-to-end testing mulai disiapkan.
+| ID | Kebutuhan | P |
+|---|---|---|
+| DASH-01 | Menampilkan **Deadline terdekat** (maks 5, diurutkan naik) dengan indikator urgensi. | P0 |
+| DASH-02 | Menampilkan **Sedang diproses** (status Menyiapkan/Sudah daftar/Dalam seleksi). | P0 |
+| DASH-03 | Menampilkan **Baru ditemukan** (peluang terpublikasi terbaru yang belum disimpan). | P1 |
+| DASH-04 | Menampilkan aktivitas terbaru (perubahan status, catatan). | P2 |
+| DASH-05 | Ringkasan perkembangan pribadi (jumlah diikuti, hasil, pencapaian). | P2 |
 
-shadcn/ui diinisialisasi melalui CLI:
+**AC DASH-01:** Peluang yang sudah berstatus Sudah daftar/Selesai tidak muncul; peluang lewat deadline tidak muncul kecuali berstatus *Terlewat* yang baru (≤ 3 hari).
 
-```bash
-npx shadcn@latest init
-```
+### 8.3 Discover (DISC)
 
-Komponen ditambahkan sesuai kebutuhan:
+| ID | Kebutuhan | P |
+|---|---|---|
+| DISC-01 | Pencarian teks pada judul, penyelenggara, deskripsi. | P0 |
+| DISC-02 | Filter: jenis, lokasi/mode, rentang deadline, pendanaan. | P0 |
+| DISC-03 | Sort: deadline (default), terbaru, relevansi. | P0 |
+| DISC-04 | State pencarian/filter/sort tersimpan di URL dan dapat dibagikan. | P0 |
+| DISC-05 | Pagination (default 25/halaman). | P0 |
+| DISC-06 | Simpan peluang langsung dari daftar. | P0 |
+| DISC-07 | Peluang lewat deadline disembunyikan secara default; dapat ditampilkan lewat filter. | P1 |
+| DISC-08 | Penanda peluang yang sudah tersimpan. | P0 |
+| DISC-09 | Filter lanjutan: pendanaan, semester/jurusan yang memenuhi syarat. | P2 |
+| DISC-10 | Tampilan alternatif (kartu) untuk perbandingan. | P2 |
 
-```bash
-npx shadcn@latest add button input dialog
-```
+**AC DISC-01/04:** Mengetik “hackathon” memperbarui daftar ≤ 300 ms (server, p95) dan URL berubah menjadi `?q=hackathon`; membuka URL tersebut menghasilkan daftar yang sama.
+**AC DISC-07:** Peluang dengan deadline kemarin tidak tampil kecuali filter “Termasuk yang sudah lewat” aktif.
 
-Library tidak perlu dipasang hanya karena tercantum dalam dokumen. Instalasi mengikuti kebutuhan implementasi.
+### 8.4 Detail Peluang (OPP)
 
----
+| ID | Kebutuhan | P |
+|---|---|---|
+| OPP-01 | Menampilkan bagian: Ikhtisar, Penyelenggara, Kelayakan, Manfaat, Tanggal penting, Pendaftaran, Informasi sumber. | P0 |
+| OPP-02 | Deadline dan tautan pendaftaran terlihat tanpa menggulir. | P0 |
+| OPP-03 | Menampilkan sumber asli (tautan) dan **waktu verifikasi terakhir**. | P0 |
+| OPP-04 | Peringatan bila verifikasi > 30 hari atau belum pernah. | P0 |
+| OPP-05 | Simpan/ubah status langsung dari halaman detail. | P0 |
+| OPP-06 | Melaporkan informasi tidak akurat/usang. | P2 |
+| OPP-07 | Peluang terkait/serupa. | P2 |
 
-# 22. IMPLEMENTATION PHASES
+**AC OPP-03/04:** Verifikasi 40 hari lalu menampilkan pesan peringatan serta tautan ke sumber; verifikasi kemarin tidak menampilkan peringatan.
 
-## Phase 1 — Project Foundation
+### 8.5 Peluang Saya (MYOPP)
 
-- Setup Next.js.
-- Setup TypeScript.
-- Setup Tailwind CSS.
-- Setup shadcn/ui.
-- Setup ESLint dan Prettier.
-- Setup Neon.
-- Setup Drizzle ORM.
-- Setup environment validation.
-- Setup initial folder structure.
+| ID | Kebutuhan | P |
+|---|---|---|
+| MYOPP-01 | Daftar peluang tersimpan dengan status, deadline, langkah berikutnya. | P0 |
+| MYOPP-02 | Mengubah status mengikuti aturan transisi (9.3). | P0 |
+| MYOPP-03 | Filter berdasarkan status (tab) dan sort. | P0 |
+| MYOPP-04 | Catatan singkat & “langkah berikutnya” per peluang. | P0 |
+| MYOPP-05 | Perubahan status dapat diurungkan (undo) singkat. | P1 |
+| MYOPP-06 | Status **Terlewat** ditetapkan otomatis saat deadline lewat pada status Tersimpan/Menyiapkan. | P0 |
+| MYOPP-07 | Menghapus peluang dari daftar dengan konfirmasi. | P0 |
+| MYOPP-08 | Papan (kanban) per status. | P2 |
+| MYOPP-09 | Aksi massal (ubah status/hapus banyak). | P2 |
 
-## Phase 2 — Shared Core
+### 8.6 Tambah & Ubah Peluang (ADD)
 
-- Global application providers.
-- Global notification system.
-- Global dialog system.
-- Error handling.
-- Core utilities.
-- Formatters.
-- Validation utilities.
-- Shared hooks.
-- Shared components.
+| ID | Kebutuhan | P |
+|---|---|---|
+| ADD-01 | Menambah peluang secara manual melalui form (spesifikasi di DESIGN §5.9). | P0 |
+| ADD-02 | Impor dari URL: ekstraksi metadata dasar (judul, deskripsi, tanggal bila ada) untuk ditinjau pengguna. | P1 |
+| ADD-03 | Mendeteksi kemungkinan duplikat sebelum menyimpan. | P1 |
+| ADD-04 | Mengubah data peluang buatan pengguna sendiri. | P0 |
+| ADD-05 | Impor URL **harus** memenuhi proteksi SSRF (bagian 11.3). | P0 |
 
-## Phase 3 — Application Shell
+**AC ADD-03:** Menambahkan URL yang sama (setelah normalisasi) menampilkan pesan duplikat dengan tautan ke yang sudah ada.
 
-- Root layout.
-- Workspace layout.
-- Sidebar.
-- Header.
-- Navigation.
-- Theme system.
-- Responsive layout.
+### 8.7 Kalender & Pengingat (CAL)
 
-## Phase 4 — Database Foundation
+| ID | Kebutuhan | P |
+|---|---|---|
+| CAL-01 | Tampilan Agenda, Bulan, dan Minggu. | P0 (rilis 2) |
+| CAL-02 | Menampilkan deadline dan tanggal acara dari peluang tersimpan. | P0 |
+| CAL-03 | Pengingat default: H-7, H-3, H-1 untuk peluang berstatus Tersimpan/Menyiapkan (dapat diatur). | P1 |
+| CAL-04 | Pengingat in-app; email **[ASUMSI]**. | P1 |
+| CAL-05 | Ekspor ke ICS / sinkron kalender eksternal. | P2 |
 
-- Initial schema.
-- Database connection.
-- Migration.
-- Query organization.
-- Seed data.
-- Basic testing.
+### 8.8 Catatan, Belajar, Proyek, Pencapaian (PD)
 
-## Phase 5 — Core Features
+| ID | Kebutuhan | P |
+|---|---|---|
+| PD-01 | Catatan dengan editor rich text, dapat dikaitkan ke peluang. | P1 (rilis 3) |
+| PD-02 | Autosave catatan. | P1 |
+| PD-03 | Belajar: daftar target/roadmap dengan status & tenggat. | P1 |
+| PD-04 | Proyek: portofolio (nama, deskripsi, tautan, teknologi, periode). | P1 |
+| PD-05 | Pencapaian: jurnal (judul, tanggal, kategori, bukti/tautan), dapat dibuat dari peluang berstatus *Diterima*. | P1 |
+| PD-06 | Pencarian lintas catatan. | P2 |
 
-- Dashboard.
-- Discovery.
-- Opportunities.
-- Opportunity detail.
-- Search and filters.
-- Wishlist.
+### 8.9 Sumber & Koleksi (SRC)
 
-## Phase 6 — Data Collection
+| ID | Kebutuhan | P |
+|---|---|---|
+| SRC-01 | Registry sumber: nama, tipe (API/RSS/Web/URL), URL, jadwal, status aktif. | P0 (rilis 2) |
+| SRC-02 | Menguji sumber sebelum menyimpan. | P1 |
+| SRC-03 | Menjalankan koleksi terjadwal dan manual. | P0 |
+| SRC-04 | Monitor: riwayat run, status, jumlah item baru/diubah, galat ringkas. | P0 |
+| SRC-05 | Antrean tinjauan: setujui, tolak, atau gabungkan hasil. | P0 |
+| SRC-06 | Peringatan ketika sumber gagal berulang. | P1 |
+| SRC-07 | Menyimpan snapshot sumber untuk audit & perbandingan perubahan. | P1 |
 
-- Source registry.
-- URL import.
-- Python worker.
-- Data extraction.
-- Normalization.
-- Duplicate detection.
-- Review workflow.
+Detail proses di bagian 10.
 
-## Phase 7 — Productivity & Intelligence
+### 8.10 Pencarian Global & Command Menu (GLOB)
 
-- Calendar.
-- Reminders.
-- Notes.
-- Learning.
-- Projects.
-- Achievements.
-- AI assistant.
+| ID | Kebutuhan | P |
+|---|---|---|
+| GLOB-01 | `⌘K`/`Ctrl+K` membuka command menu: navigasi, aksi cepat, cari peluang. | P1 |
+| GLOB-02 | Notifikasi umpan balik konsisten untuk setiap aksi (sukses/gagal). | P0 |
+| GLOB-03 | Konfirmasi untuk aksi destruktif. | P0 |
+| GLOB-04 | Peringatan perubahan belum disimpan. | P0 |
 
-Urutan ini dapat berubah jika implementasi menunjukkan prioritas yang berbeda.
+### 8.11 Pengaturan (SET)
 
----
-
-# 23. ARCHITECTURE FLEXIBILITY
-
-Dokumen ini bukan aturan permanen yang membatasi pengembangan.
-
-Arsitektur dapat berkembang seiring kebutuhan aplikasi.
-
-Hal-hal yang dapat dievaluasi kembali:
-
-- Struktur folder.
-- Pembagian fitur.
-- Library.
-- Database schema.
-- Data access patterns.
-- UI components.
-- Authentication.
-- Background processing.
-- API architecture.
-- Deployment strategy.
-
-Tidak semua fitur harus mengikuti struktur yang sama apabila kebutuhan dan tanggung jawabnya berbeda.
-
-Prinsip utama adalah menjaga sistem tetap terorganisasi, mudah dipahami, dan tidak memiliki kompleksitas yang tidak diperlukan.
-
-## 23.1 Avoid Overengineering
-
-Hindari:
-- Membuat banyak abstraksi sebelum diperlukan.
-- Membuat utility untuk fungsi yang sangat sederhana tanpa manfaat reuse.
-- Membuat provider untuk setiap kebutuhan kecil.
-- Membuat service layer yang hanya meneruskan satu fungsi tanpa nilai tambah.
-- Membuat folder kosong untuk seluruh kemungkinan fitur masa depan.
-- Memasang library yang belum digunakan.
-
-## 23.2 Continuous Architecture Improvement
-
-Jika selama pengembangan ditemukan cara yang lebih baik, struktur dapat diperbarui.
-
-Perubahan besar sebaiknya didokumentasikan agar dokumentasi selalu mencerminkan kondisi aplikasi sebenarnya.
+| ID | Kebutuhan | P |
+|---|---|---|
+| SET-01 | Tema: Terang / Gelap / Ikuti sistem. | P0 |
+| SET-02 | Zona waktu & bahasa (default Asia/Jakarta, id-ID). | P1 |
+| SET-03 | Preferensi pengingat/notifikasi. | P1 |
+| SET-04 | Profil minat (jurusan, semester, minat) untuk relevansi. | P2 |
+| SET-05 | Ekspor data pribadi (JSON/CSV). | P2 |
 
 ---
 
-# 24. FINAL ARCHITECTURE PRINCIPLES
+## 9. Model Domain & Siklus Hidup
 
-ORVANTA menggunakan pendekatan arsitektur yang mengutamakan modularitas, reuse, dan maintainability.
+> Model konseptual. Skema database final ditentukan di `DATABASE.md`.
 
-Fondasi utamanya:
+### 9.1 Entitas utama
 
-1. Feature-based architecture untuk memisahkan domain fitur.
-2. Shared core untuk fungsi global dan reusable.
-3. Server-first approach untuk keamanan dan pengelolaan data.
-4. Neon PostgreSQL sebagai database.
-5. Drizzle ORM untuk database access.
-6. shadcn/ui sebagai dasar komponen UI.
-7. Centralized utilities untuk menghindari duplikasi.
-8. Consistent error, notification, dan validation systems.
-9. Flexible architecture yang dapat berkembang.
-10. Practical implementation tanpa overengineering.
+```text
+User ──< UserOpportunity >── Opportunity >── Category
+  │            │                  │
+  │            └── Note           ├──< OpportunitySource >── Source
+  ├──< Note                       └──< SourceSnapshot
+  ├──< Task / Reminder
+  ├──< Skill (Belajar)
+  ├──< Project
+  └──< Achievement ── (opsional) Opportunity
 
-**Core Philosophy:**
+Source ──< CollectionRun ──< SourceSnapshot
+```
 
-Build once, reuse consistently, keep features independent, and let the architecture evolve with the product.
+| Entitas | Deskripsi |
+|---|---|
+| User / Profile | Pemilik data; zona waktu, preferensi, minat |
+| Opportunity | Data peluang (milik sistem/bersama), dapat dibuat sistem atau pengguna |
+| UserOpportunity | Hubungan pengguna–peluang: status, langkah berikutnya, catatan, tanggal |
+| Category | Jenis peluang |
+| Source / OpportunitySource | Sumber data & asal tiap peluang (per-field provenance bila memungkinkan) |
+| CollectionRun / SourceSnapshot | Eksekusi koleksi & arsip hasil mentah |
+| Note, Task, Reminder | Produktivitas pribadi |
+| Skill, Project, Achievement | Pengembangan diri |
+| Notification | Pemberitahuan in-app |
+
+### 9.2 Atribut kunci Opportunity
+
+| Atribut | Tipe | Catatan |
+|---|---|---|
+| title | teks (3–120) | Wajib |
+| organizer | teks (2–100) | Wajib |
+| type | enum | competition, scholarship, internship, hackathon, conference, exchange, volunteering, fellowship, training, research, other **[ASUMSI]** |
+| description | teks (≤ 5000) | Opsional |
+| mode | enum | online, onsite, hybrid |
+| location | teks/negara/kota | Wajib bila bukan online |
+| registration_url | URL | Opsional |
+| deadline_at | timestamp UTC | Wajib kecuali `is_rolling` |
+| is_rolling | boolean | Tanpa deadline tetap |
+| event_start / event_end | tanggal | Opsional |
+| timezone | IANA | Default Asia/Jakarta |
+| funding | enum + nominal min/maks + mata uang | Opsional |
+| eligibility | teks + terstruktur (semester min, jurusan, jenjang, kewarganegaraan) | Opsional |
+| record_status | enum | lihat 9.4 |
+| verified_at | timestamp | Waktu verifikasi terakhir |
+| confidence | 0–1 | Skor kepercayaan ekstraksi |
+| created_by | system / user | – |
+
+### 9.3 Status peluang pengguna (UserOpportunity.status)
+
+| Status | Label UI | Arti |
+|---|---|---|
+| `saved` | Tersimpan | Disimpan, belum mulai |
+| `preparing` | Menyiapkan | Sedang menyiapkan pendaftaran |
+| `applied` | Sudah daftar | Sudah mengirim pendaftaran |
+| `in_review` | Dalam seleksi | Menunggu proses seleksi |
+| `accepted` | Diterima | Hasil positif |
+| `rejected` | Tidak lolos | Hasil negatif |
+| `withdrawn` | Dibatalkan | Pengguna mundur |
+| `missed` | Terlewat | Deadline lewat tanpa pendaftaran |
+
+**Aturan transisi**
+
+| Dari → Ke | Diizinkan |
+|---|---|
+| saved → preparing, applied, withdrawn | ✓ |
+| preparing → saved, applied, withdrawn | ✓ |
+| applied → in_review, accepted, rejected, withdrawn | ✓ |
+| in_review → accepted, rejected, withdrawn | ✓ |
+| saved/preparing → missed | ✓ otomatis saat deadline lewat |
+| missed → saved/preparing | ✓ jika deadline diperpanjang atau dibuka kembali |
+| accepted / rejected / withdrawn → status lain | ✗ (dapat “dibuka kembali” lewat aksi eksplisit tercatat) |
+
+Setiap perubahan status dicatat dengan waktu (riwayat) untuk kebutuhan aktivitas & analitik.
+
+### 9.4 Status rekaman peluang (Opportunity.record_status)
+
+| Status | Arti |
+|---|---|
+| `pending_review` | Hasil kolektor menunggu tinjauan |
+| `published` | Tampil di Discover |
+| `closed` | Deadline lewat (disembunyikan default) |
+| `archived` | Diarsipkan |
+| `rejected` | Ditolak saat tinjauan |
+
+Peluang buatan pengguna langsung `published` (hanya terlihat oleh pembuatnya selama mode multi-user **[ASUMSI]**).
+
+### 9.5 Aturan urgensi deadline
+
+| Sisa waktu | Tingkat |
+|---|---|
+| Lewat | Terlambat (danger) |
+| 0–1 hari | Mendesak (danger) |
+| 2–7 hari | Segera (warning) |
+| > 7 hari | Normal |
+
+Dipakai konsisten oleh Dashboard, tabel, Kalender, dan pengingat. Representasi visual: `DESIGN.md` §9.3.
 
 ---
 
-**END OF DESIGN DOCUMENT**
+## 10. Pipeline Pengumpulan Data
+
+### 10.1 Alur
+
+```text
+Sumber eksternal
+   └─ Kolektor (API / RSS / Web / Impor URL)
+        └─ Ekstraksi → Normalisasi → Deteksi duplikat → Validasi
+             └─ Antrean tinjauan (human-in-the-loop)
+                  └─ Database → Aplikasi
+```
+
+Proses berat berjalan di **worker terpisah** (mis. Python), bukan di dalam request Next.js/Vercel Functions **[ASUMSI sesuai arsitektur]**.
+
+### 10.2 Kebutuhan
+
+| ID | Kebutuhan | P |
+|---|---|---|
+| COL-01 | Setiap sumber punya jadwal, batas laju (rate limit) dan timeout sendiri. | P0 |
+| COL-02 | Hormati `robots.txt` dan ketentuan penggunaan sumber; sumber terlarang tidak boleh ditambahkan. | P0 |
+| COL-03 | Normalisasi ke skema Opportunity (judul, tanggal ISO/UTC, jenis, lokasi, mata uang). | P0 |
+| COL-04 | Deteksi duplikat bertahap (10.3). | P0 |
+| COL-05 | Validasi: field wajib, tanggal masuk akal, URL valid; hasil gagal validasi ditandai, bukan dibuang diam-diam. | P0 |
+| COL-06 | Setiap data baru/berubah masuk **antrean tinjauan** sebelum `published` (dapat dilonggarkan per sumber tepercaya). | P0 |
+| COL-07 | Retry dengan backoff (3 kali) lalu status gagal. | P1 |
+| COL-08 | Notifikasi bila sumber gagal ≥ 3 run berturut-turut. | P1 |
+| COL-09 | Simpan snapshot mentah & provenance (sumber, waktu ambil) per peluang. | P1 |
+| COL-10 | Deteksi perubahan (deadline berubah, peluang ditutup) dan tandai untuk ditinjau. | P1 |
+| COL-11 | Hitung `confidence` dan tampilkan di antrean tinjauan. | P2 |
+
+### 10.3 Deteksi duplikat
+
+| Tingkat | Aturan | Tindakan |
+|---|---|---|
+| Pasti | URL ternormalisasi sama (tanpa parameter pelacak, skema, `www`, trailing slash) | Otomatis tautkan sebagai sumber tambahan |
+| Kandidat | Judul + penyelenggara sangat mirip (**[ASUMSI]** ≥ 0,9) dan tanggal berdekatan | Tandai “kemungkinan duplikat” di antrean tinjauan |
+| Berbeda | Selain itu | Rekaman baru |
+
+Penggabungan selalu dapat dibatalkan dan mempertahankan semua sumber.
+
+### 10.4 Status run koleksi
+
+`queued` → `running` → `succeeded` | `partial` | `failed`. Setiap run mencatat: mulai, selesai, jumlah item ditemukan/baru/diubah/ditolak, ringkasan galat.
+
+---
+
+## 11. Kebutuhan Non-Fungsional
+
+### 11.1 Performa
+
+| Area | Target **[ASUMSI]** |
+|---|---|
+| LCP halaman utama | ≤ 2,5 dtk (jaringan 4G wajar) |
+| INP | ≤ 200 ms |
+| Pencarian/filter Discover (server, p95) | ≤ 300 ms |
+| Ukuran daftar | Paginasi server-side; tidak memuat seluruh data ke klien |
+| Indeks DB | Pada kolom filter/sort utama (deadline, type, status, user_id) |
+
+### 11.2 Keandalan & data
+
+- Cadangan & pemulihan titik waktu (Neon PITR) diaktifkan; prosedur pemulihan terdokumentasi.
+- Perubahan skema melalui migration yang terlacak (Drizzle Kit).
+- Operasi tulis idempoten untuk kolektor (hindari duplikasi saat retry).
+- Degradasi anggun: kegagalan sumber atau worker tidak menurunkan aplikasi utama.
+
+### 11.3 Keamanan
+
+| ID | Kebutuhan |
+|---|---|
+| SEC-01 | Akses database hanya dari server; secret tidak diekspos ke browser (tanpa prefix `NEXT_PUBLIC_`). |
+| SEC-02 | Semua input divalidasi (Zod) di server; validasi klien hanya kenyamanan. |
+| SEC-03 | **Impor URL aman dari SSRF:** hanya http/https; blokir alamat privat/loopback/link-local/metadata cloud; batasi redirect (≤ 3), timeout (≈ 10 dtk), dan ukuran respons (≈ 2 MB); resolusi DNS divalidasi sebelum dan sesudah redirect. |
+| SEC-04 | Data eksternal diperlakukan sebagai **untrusted**: sanitasi HTML, tidak merender HTML mentah dari sumber. |
+| SEC-05 | Otorisasi per baris data personal di server (bukan hanya UI). |
+| SEC-06 | Pesan error ke pengguna tidak membocorkan detail internal. |
+| SEC-07 | Rate limiting pada endpoint login, impor URL, dan API publik. |
+| SEC-08 | Header keamanan (CSP, HSTS, X-Content-Type-Options, Referrer-Policy). |
+| SEC-09 | Kata sandi tidak disimpan plaintext; sesi aman (httpOnly, secure, SameSite). |
+| SEC-10 | Dependensi dipindai berkala; `.env.local` tidak pernah di-commit. |
+
+### 11.4 Privasi
+
+- Data personal (catatan, status, pencapaian) hanya milik pemiliknya.
+- Pengguna dapat mengekspor dan menghapus data akunnya (P2, wajib sebelum multi-user).
+- Analitik tanpa PII; tidak ada pelacak pihak ketiga tanpa persetujuan.
+
+### 11.5 Aksesibilitas
+
+WCAG 2.2 AA. Rincian & cara uji: `DESIGN.md` §14.
+
+### 11.6 Internasionalisasi & waktu
+
+- Bahasa default **Indonesia** (`id-ID`); teks UI disimpan terpusat agar siap bahasa lain **[ASUMSI]**.
+- Zona waktu default `Asia/Jakarta`; waktu disimpan UTC, ditampilkan per zona pengguna dan zona sumber bila berbeda.
+- Format tanggal/angka/mata uang: `DESIGN.md` §9.
+
+### 11.7 Kompatibilitas
+
+Dua versi mayor terbaru Chrome, Edge, Firefox, Safari (desktop & mobile). Layar 320 px hingga 1920 px.
+
+### 11.8 Kualitas & pengujian
+
+- Unit (Vitest) untuk utilitas, validasi, logika bisnis.
+- Komponen (Testing Library) untuk form, dialog, filter.
+- Integrasi untuk query, service, otorisasi.
+- E2E (Playwright) untuk: membuka aplikasi → cari → lihat detail → simpan → ubah status → tambah catatan.
+- CI menjalankan lint, type-check, test, dan pemeriksaan aksesibilitas otomatis.
+
+### 11.9 Pemeliharaan
+
+Arsitektur modular berbasis fitur dengan shared core (lihat `ARCHITECTURE.md`). Perubahan besar dicatat di `CHANGELOG.md`.
+
+---
+
+## 12. Analitik & Observabilitas
+
+**Observabilitas (P1):** log terstruktur, pelacakan error (mis. Sentry **[ASUMSI]**), health check `/api/v1/health`, metrik run koleksi.
+
+**Analitik produk (ringan, tanpa PII, P2):**
+
+| Peristiwa | Tujuan |
+|---|---|
+| `opportunity_saved` | Mengukur S2 |
+| `status_changed` | Memahami funnel (saved → applied → accepted) |
+| `deadline_missed` | Mengukur S1 |
+| `search_performed` (tanpa isi kueri sensitif) | Kualitas pencarian |
+| `collection_run_completed` | Mengukur S4–S5 |
+
+---
+
+## 13. Dependensi & Rencana Rilis
+
+### 13.1 Dependensi
+
+| Dependensi | Keterangan |
+|---|---|
+| Neon PostgreSQL + Drizzle ORM | Basis data |
+| Vercel | Hosting aplikasi |
+| Penyedia autentikasi | **Belum diputuskan** (lihat 15) |
+| Worker koleksi (Python) | Hosting terpisah, belum ditentukan |
+| Layanan email/notifikasi | Untuk pengingat (rilis 2) |
+| Penyedia AI | Rilis 4 |
+
+### 13.2 Pemetaan ke fase pengembangan
+
+| Fase arsitektur | Rilis produk |
+|---|---|
+| 1 Foundation · 2 Shared Core · 3 App Shell · 4 Database | Persiapan Rilis 1 |
+| 5 Core Features | **Rilis 1** |
+| 6 Data Collection | **Rilis 2** |
+| 7 Productivity & Intelligence | Rilis 2 (Kalender, Pengingat) · 3 (Catatan, Belajar, Proyek, Pencapaian) · 4 (AI) |
+
+### 13.3 Kriteria selesai rilis (Definition of Done)
+
+- Seluruh kebutuhan **P0** rilis tersebut memenuhi AC.
+- Lolos pemeriksaan aksesibilitas & checklist `DESIGN.md` §16.2.
+- Tes E2E alur utama hijau.
+- Dokumentasi diperbarui (`CHANGELOG.md`, bagian terkait).
+- Tidak ada isu keamanan kritis terbuka.
+
+---
+
+## 14. Risiko & Mitigasi
+
+| # | Risiko | Dampak | Kemungkinan | Mitigasi |
+|---|---|---|---|---|
+| R1 | Sumber melarang/membatasi scraping | Data tidak lengkap, risiko hukum | Sedang | Prioritaskan API/RSS resmi; patuhi robots.txt/ToS; impor manual sebagai cadangan |
+| R2 | Struktur situs sumber berubah | Koleksi rusak diam-diam | Tinggi | Monitor run, validasi, alert ≥ 3 gagal, snapshot untuk diagnosis |
+| R3 | Data peluang tidak akurat/usang | Kepercayaan hilang | Sedang | Tinjauan manusia, `verified_at`, peringatan >30 hari, tautan sumber asli |
+| R4 | Duplikat banyak | Daftar berisik | Sedang | Deteksi bertahap + penggabungan yang dapat dibatalkan |
+| R5 | Impor URL disalahgunakan (SSRF) | Kebocoran jaringan internal | Rendah–Sedang | Kontrol SEC-03, uji keamanan, rate limit |
+| R6 | Scope melebar (terlalu banyak modul) | Rilis tak selesai | Tinggi | Rilis bertahap, P0 ketat, modul tidak dirilis disembunyikan |
+| R7 | Pilihan autentikasi terlambat | Menghambat multi-user | Sedang | Putuskan sebelum Rilis 1 selesai; abstraksi akses user |
+| R8 | Pemakaian pribadi → multi-user tanpa isolasi data | Kebocoran data | Rendah | Kepemilikan data & otorisasi server sejak awal (AUTH-03) |
+| R9 | Fungsi serverless tidak cocok untuk proses panjang | Timeout | Sedang | Worker terpisah untuk koleksi |
+| R10 | Keterbatasan driver HTTP Neon untuk transaksi | Operasi atomik sulit | Sedang | Gunakan driver WebSocket/Pool pada operasi transaksional (lihat catatan arsitektur) |
+
+---
+
+## 15. Asumsi & Pertanyaan Terbuka
+
+### 15.1 Asumsi yang dibuat (mohon dikonfirmasi)
+
+| ID | Asumsi |
+|---|---|
+| A1 | Pengguna target utama: mahasiswa S1/D4; rilis awal single-user. |
+| A2 | Daftar jenis peluang pada 9.2 sesuai kebutuhan (tambah/kurangi). |
+| A3 | Target metrik di bagian 3.3 dan performa di 11.1. |
+| A4 | Peluang buatan pengguna bersifat privat pada mode multi-user. |
+| A5 | Pengingat in-app dahulu; email menyusul. |
+| A6 | Tidak ada unggah dokumen lamaran pada rilis awal. |
+| A7 | Ambang kemiripan duplikat 0,9 dan aturan 10.3. |
+| A8 | UI berbahasa Indonesia penuh. |
+| A9 | Worker Python di luar Vercel; mekanisme antrean belum ditentukan. |
+
+### 15.2 Pertanyaan terbuka
+
+| # | Pertanyaan | Dibutuhkan sebelum |
+|---|---|---|
+| Q1 | Penyedia autentikasi apa (mis. Auth.js, Clerk, Better Auth)? | Rilis 1 |
+| Q2 | Sumber data awal apa saja (daftar situs/API/RSS)? | Rilis 2 |
+| Q3 | Apakah multi-user menjadi target nyata, dan kapan? | Rilis 3 |
+| Q4 | Kanal pengingat: in-app, email, WhatsApp, push? | Rilis 2 |
+| Q5 | Seberapa jauh AI dipakai (ringkasan, rekomendasi, ekstraksi)? | Rilis 4 |
+| Q6 | Apakah perlu unggah dokumen (CV, sertifikat) untuk pencapaian? | Rilis 3 |
+| Q7 | Di mana worker dijalankan dan bagaimana dipantau? | Rilis 2 |
+| Q8 | Peran admin/penyunting data bila multi-user? | Rilis 4 |
+
+---
+
+## 16. Glosarium
+
+| Istilah | Arti |
+|---|---|
+| Peluang (Opportunity) | Kesempatan akademik/profesional: lomba, beasiswa, magang, dll. |
+| Discover | Halaman jelajah semua peluang terpublikasi |
+| Peluang Saya | Peluang yang disimpan dan dilacak pengguna |
+| Verifikasi | Pengecekan kesesuaian data dengan sumber asli, beserta waktunya |
+| Sumber (Source) | Asal data: API, RSS, situs web, atau tautan manual |
+| Koleksi / Run | Satu eksekusi pengumpulan data dari sebuah sumber |
+| Snapshot | Arsip hasil mentah dari sumber pada waktu tertentu |
+| Antrean tinjauan | Daftar data otomatis yang menunggu persetujuan manusia |
+| Provenance | Jejak asal data (sumber dan waktu ambil) |
+| SSRF | Serangan yang memaksa server mengakses alamat internal lewat URL buatan |
+| Rolling | Pendaftaran tanpa batas waktu tetap |
+
+---
+
+## 17. Lampiran
+
+### 17.1 Keterlacakan dokumen
+
+| Topik | Dokumen |
+|---|---|
+| Visual, komponen, spacing, form, aksesibilitas | `DESIGN.md` |
+| Stack, struktur folder, shared core, DB, keamanan teknis, testing | `ARCHITECTURE.md` |
+| Skema tabel & indeks | `DATABASE.md` (menyusul) |
+| Riwayat perubahan | `CHANGELOG.md` |
+
+### 17.2 Riwayat revisi
+
+| Versi | Tanggal | Perubahan |
+|---|---|---|
+| 1.0.0 | 2026-11-28 | PRD pertama: dikonsolidasikan dari dokumen desain dan arsitektur yang ada |
