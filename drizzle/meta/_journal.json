@@ -15,6 +15,13 @@
       "when": 1795881624454,
       "tag": "0001_parched_supreme_intelligence",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795882651258,
+      "tag": "0002_hesitant_lionheart",
+      "breakpoints": true
     }
   ]
 }
